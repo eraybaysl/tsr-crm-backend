@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Emlak Asistanı - Supabase Dashboard</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
+
+    <!-- DataTables CSS for the grid -->
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
+</head>
+
+<body>
+    <!-- Arka plan animasyonu -->
+    <div class="bg-circles">
+        <div class="circle circle-1"></div>
+        <div class="circle circle-2"></div>
+    </div>
+
+    <!-- Hata ve Bilgi Mesajları -->
+    <div id="toastZone" class="toast-zone"></div>
+
+    <!-- Senkronizasyon Kilit Ekranı (Overlay) -->
+    <div id="syncOverlay" class="sync-overlay" style="display: none;">
+        <div class="sync-box">
+            <div class="spinner-large"></div>
+            <h3>Veriler Senkronize Ediliyor</h3>
+            <p id="syncMessage">İşlem başlatılıyor...</p>
+            <div class="progress-container">
+                <div id="syncProgressBar" class="progress-bar"></div>
+            </div>
+            <p id="syncPercent">%0</p>
+        </div>
+    </div>
+
+    <div class="dashboard-container">
+
+        <!-- Sol Panel: Klasör Yönetimi -->
+        <div class="glass-card panel-sidebar">
+            <header class="header">
+                <h2>📁 Klasörler</h2>
+                <p>Google Drive kaynakları.</p>
+            </header>
+
+            <form id="addFolderForm" class="sidebar-form-v2">
+                <input type="text" id="driveName" name="name" class="drive-input-small"
+                    placeholder="Klasör Adı (Örn: Alanya Sahil)" required>
+                <input type="url" id="driveLink" name="link" class="drive-input-small"
+                    placeholder="Drive Klasör Linki..." required>
+                <button type="submit" class="btn-primary-small" id="submitBtn">Ekle</button>
+            </form>
+
+            <ul id="folderList" class="folder-list">
+                <!-- Klasörler JS ile buraya gelecek -->
+            </ul>
+
+            <button id="syncBtn" class="btn-success-full">
+                <span>🔄 Şimdi Senkronize Et</span>
+            </button>
+
+            <div id="syncStatus" class="sync-status" style="display: none;">
+                <div class="spinner-small"></div>
+                <span id="syncStatusText">Taranıyor... Lütfen bekleyin.</span>
+            </div>
+        </div>
+
+        <!-- Sağ Panel: İlan Tablosu -->
+        <div class="glass-card panel-main">
+            <header class="header main-header">
+                <h2>🏠 Emlak İlanları Veritabanı</h2>
+                <p>Supabase ile senkronize edilmiş güncel ilan arşivi.</p>
+            </header>
+
+            <!-- Gelişmiş Filtreleme Paneli -->
+            <div class="filter-panel">
+                <div class="filter-group">
+                    <label>📂 Drive Kaynağı</label>
+                    <select id="filterDrive" class="filter-select">
+                        <option value="">Tümü</option>
+                        <!-- Drive'lar JS ile yüklenecek -->
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>🏷️ Tip</label>
+                    <select id="filterTip" class="filter-select">
+                        <option value="">Tümü</option>
+                        <option value="Konut">Konut</option>
+                        <option value="Arsa">Arsa</option>
+                        <option value="Villa">Villa</option>
+                        <option value="Dükkan">Dükkan</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>📍 Mahalle</label>
+                    <select id="filterMahalle" class="filter-select">
+                        <option value="">Tümü</option>
+                        <!-- Mahalleler JS ile yüklenecek -->
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>🛏️ Oda</label>
+                    <select id="filterOda" class="filter-select">
+                        <option value="">Tümü</option>
+                        <option value="1+1">1+1</option>
+                        <option value="2+1">2+1</option>
+                        <option value="3+1">3+1</option>
+                        <option value="4+1">4+1</option>
+                        <option value="5+1">5+1</option>
+                        <option value="Studio">Studio (0+1)</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>💎 Fiyat</label>
+                    <input type="text" id="filterFiyat" class="filter-input" placeholder="Min 1.000.000...">
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table id="apartmentsTable" class="display" style="width:100%">
+                    <thead>
+                        <tr>
+                            <th>İlan Adı</th>
+                            <th>Tip</th>
+                            <th>Konum</th>
+                            <th>Fiyat</th>
+                            <th>Oda</th>
+                            <th>m²</th>
+                            <th>Durum</th>
+                            <th>Kaynak Drive</th>
+                            <th>Ekstra Özellikler</th>
+                            <th>Klasör</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Veriler JS ile buraya gelecek -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script>
+        let dataTable;
+
+        const mahalleler = [
+            "Akçalı", "Akdam", "Aliefendi", "Avsallar", "Bademağacı", "Basırlı", "Başköy", "Bayır", "Bayırkozağacı",
+            "Bektaş", "Büyükpınar", "Cikcilli", "Çamlıca", "Çıplaklı", "Degirmendere", "Dere", "Dinek", "Dizdaroğlu",
+            "Elikesik", "Emişbeleni", "Fakırcalı", "Fığla", "Gözübüyük", "Gümüşgöze", "Gümüşkavak", "Güneyköy",
+            "Gürses", "Güzelbağ", "Hacıkerimler", "Hacımehmetli", "Hacısalar", "Hisariçi", "Hocalar", "İmamlı",
+            "İncekum", "İshaklı", "Kadıpaşa", "Karakocalı", "Karamanlar", "Karapınar", "Kargıcak", "Kasımlar",
+            "Kestel", "Kızılcaşehir", "Kızlar Pınarı", "Konaklı", "Koçdavut", "Kuzyaka", "Mahmutlar", "Mahmutseydi",
+            "Oba", "Obaalacami", "Okurcalar", "Orhan", "Öteköy", "Payallar", "Saburlar", "Sapadere", "Saray",
+            "Sekilioğlu", "Seki", "Sugözü", "Süleymanlar", "Şekerhane", "Şıhlar", "Tepe", "Tırılar", "Toslak",
+            "Tosmur", "Türkler", "Uğrak", "Uğurlu", "Uzunöz", "Yalçı", "Yayla Yolu", "Yenice", "Yeniköy"
+        ];
+
+        const showToast = (message, isError = false) => {
+            const toast = document.createElement('div');
+            toast.className = `toast ${isError ? 'toast-error' : 'toast-success'}`;
+            toast.innerText = message;
+            document.getElementById('toastZone').appendChild(toast);
+            setTimeout(() => toast.remove(), 4000);
+        };
+
+        const loadFolders = async () => {
+            try {
+                const res = await fetch('/api/folders');
+                const json = await res.json();
+                const list = document.getElementById('folderList');
+                const filterDrive = document.getElementById('filterDrive');
+
+                list.innerHTML = '';
+                // Filter dropdown'u sıfırla ama "Tümü" kalsın
+                filterDrive.innerHTML = '<option value="">Tümü</option>';
+
+                if (json.data) {
+                    json.data.forEach(folder => {
+                        // Sidebar Listesi
+                        const li = document.createElement('li');
+                        li.className = 'folder-item';
+                        li.innerHTML = `
+                            <span class="folder-name" title="${folder.folder_id}">${folder.folder_name}</span>
+                            <button class="btn-delete" onclick="deleteFolder('${folder.id}')">Sil</button>
+                        `;
+                        list.appendChild(li);
+
+                        // Filtre Dropdown
+                        const opt = document.createElement('option');
+                        opt.value = folder.folder_name;
+                        opt.innerText = folder.folder_name;
+                        filterDrive.appendChild(opt);
+                    });
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        };
+
+        const deleteFolder = async (id) => {
+            if (!confirm('Bu klasörü ve içindeki tüm ilanları silmek istediğinize emin misiniz?')) return;
+            try {
+                const res = await fetch(`/api/folders/${id}`, { method: 'DELETE' });
+                const json = await res.json();
+                if (json.status === 'success') {
+                    showToast('Klasör silindi.');
+                    loadFolders();
+                    loadApartments();
+                } else {
+                    showToast(json.message, true);
+                }
+            } catch (e) {
+                showToast('Silme işlemi başarısız.', true);
+            }
+        };
+
+        document.getElementById('addFolderForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const link = document.getElementById('driveLink').value;
+            const name = document.getElementById('driveName').value;
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = true;
+            try {
+                const res = await fetch('/api/folders', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ link, name })
+                });
+                const json = await res.json();
+                if (json.status === 'success') {
+                    showToast('Klasör eklendi!');
+                    document.getElementById('driveLink').value = '';
+                    document.getElementById('driveName').value = '';
+                    loadFolders();
+                } else {
+                    showToast(json.message, true);
+                }
+            } catch (e) {
+                showToast('Bağlantı hatası.', true);
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        const loadApartments = async () => {
+            try {
+                const res = await fetch('/api/apartments');
+                const json = await res.json();
+
+                if (dataTable) {
+                    dataTable.destroy();
+                }
+
+                const tbody = document.querySelector('#apartmentsTable tbody');
+                tbody.innerHTML = '';
+
+                if (json.data && json.data.length > 0) {
+                    json.data.forEach(apt => {
+                        const tr = document.createElement('tr');
+                        const rootFolderName = apt.folders ? apt.folders.folder_name : 'Bilinmiyor';
+
+                        // Tip tespiti için badge rengi
+                        let tipBadge = 'badge-secondary';
+                        if (apt.tip === 'Konut') tipBadge = 'badge-konut';
+                        else if (apt.tip === 'Arsa') tipBadge = 'badge-arsa';
+                        else if (apt.tip === 'Villa') tipBadge = 'badge-villa';
+                        else if (apt.tip === 'Dükkan') tipBadge = 'badge-dukkan';
+
+                        tr.innerHTML = `
+                            <td>${apt.ilan_adi || '-'}</td>
+                            <td><span class="badge ${tipBadge}">${apt.tip || 'Konut'}</span></td>
+                            <td>${apt.konum || '-'}</td>
+                            <td><strong>${apt.fiyat || '-'}</strong></td>
+                            <td>${apt.oda_sayisi || '-'}</td>
+                            <td>${apt.metrekare || '-'}</td>
+                            <td><span class="badge badge-${apt.durum === 'Satılık' ? 'sale' : 'rent'}">${apt.durum || '-'}</span></td>
+                            <td><span class="badge badge-secondary">${rootFolderName}</span></td>
+                            <td><small>${apt.ekstra_ozellikler || '-'}</small></td>
+                            <td>
+                                <a href="https://drive.google.com/drive/folders/${apt.source_folder_id}" target="_blank" class="btn-primary-small" style="text-decoration: none; display: inline-block; text-align: center;">
+                                    📂 Aç
+                                </a>
+                            </td>
+                        `;
+                        tbody.appendChild(tr);
+                    });
+                }
+
+                // DataTables Başlat
+                dataTable = $('#apartmentsTable').DataTable({
+                    language: {
+                        url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/tr.json',
+                    },
+                    pageLength: 25,
+                    lengthMenu: [[10, 25, 50, -1], [10, 25, 50, "Tümü"]],
+                    responsive: true,
+                    paging: true,
+                    order: [[0, "asc"]],
+                    dom: '<"top"lf>rt<"bottom"ip><"clear">' // Sayfalama ve info'yu aşağıya, search'ü yukarıya net şekilde ayırır
+                });
+
+            } catch (e) {
+                console.error(e);
+            }
+        };
+
+        // --- CUSTOM FILTER LOGIC (Registered Once) ---
+        $.fn.dataTable.ext.search.push(function (settings, data, dataIndex) {
+            const drive_filtresi = $('#filterDrive').val();
+            const tip_filtresi = $('#filterTip').val();
+            const mahalle_filtresi = $('#filterMahalle').val() ? $('#filterMahalle').val().toLowerCase() : "";
+            const oda_filtresi = $('#filterOda').val();
+            const fiyat_filtresi = $('#filterFiyat').val() ? $('#filterFiyat').val().toLowerCase() : "";
+
+            const tip = data[1]; // Badge içindeki metin
+            const ilan_adi = data[0].toLowerCase();
+            const konum = data[2].toLowerCase();
+            const oda = data[4];
+            const fiyat = data[3].toLowerCase();
+            const drive_adi = data[7]; // Kaynak Drive sütunu
+
+            // Drive kontrolü
+            if (drive_filtresi && drive_adi !== drive_filtresi) return false;
+
+            // Tip kontrolü
+            if (tip_filtresi && tip !== tip_filtresi) return false;
+
+            // Oda kontrolü
+            if (oda_filtresi && oda !== oda_filtresi) return false;
+
+            // Fiyat kontrolü
+            if (fiyat_filtresi && !fiyat.includes(fiyat_filtresi)) return false;
+
+            // Mahalle kontrolü (Ilan adında VEYA konumda geçmeli)
+            if (mahalle_filtresi) {
+                if (!ilan_adi.includes(mahalle_filtresi) && !konum.includes(mahalle_filtresi)) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+
+        const initFilters = () => {
+            // Dropdown değişimlerinde tabloyu tetikle
+            $('#filterDrive, #filterTip, #filterMahalle, #filterOda').on('change', function () {
+                if (dataTable) dataTable.draw();
+            });
+            $('#filterFiyat').on('keyup', function () {
+                if (dataTable) dataTable.draw();
+            });
+
+            const select = document.getElementById('filterMahalle');
+            mahalleler.sort().forEach(m => {
+                const opt = document.createElement('option');
+                opt.value = m;
+                opt.innerText = m;
+                select.appendChild(opt);
+            });
+        };
+
+        document.getElementById('syncBtn').addEventListener('click', () => {
+            const overlay = document.getElementById('syncOverlay');
+            const statusText = document.getElementById('syncMessage');
+            const percentText = document.getElementById('syncPercent');
+            const progressBar = document.getElementById('syncProgressBar');
+
+            // Overlay'ı Göster (Kilitle)
+            overlay.style.display = 'flex';
+            statusText.innerText = 'Bağlantı kuruluyor...';
+            percentText.innerText = '%0';
+            progressBar.style.width = '0%';
+
+            // EventSource (SSE) Başlat
+            const eventSource = new EventSource('/api/sync/stream');
+
+            eventSource.onmessage = function (event) {
+                const data = JSON.parse(event.data);
+
+                if (data.status === 'progress') {
+                    statusText.innerText = data.message || 'Yükleniyor...';
+                    percentText.innerText = `%${data.progress}`;
+                    progressBar.style.width = `${data.progress}%`;
+                } 
+                else if (data.status === 'success') {
+                    statusText.innerText = 'Tamamlandı!';
+                    percentText.innerText = '%100';
+                    progressBar.style.width = '100%';
+                    showToast(data.message || 'Senkronizasyon başarılı.');
+                    loadApartments();
+                    eventSource.close();
+                    setTimeout(() => { overlay.style.display = 'none'; }, 1000);
+                } 
+                else if (data.status === 'error') {
+                    showToast(data.message || 'Hata oluştu.', true);
+                    eventSource.close();
+                    overlay.style.display = 'none';
+                }
+            };
+
+            eventSource.onerror = function (err) {
+                console.error("SSE Hatası:", err);
+                // Reconnect'i engellememek için kapatmıyoruz, hata yönetimi toast ile yapılabilir
+            };
+        });
+
+        // Sayfa açıldığında yükle
+        window.addEventListener('DOMContentLoaded', () => {
+            initFilters();
+            loadFolders();
+            loadApartments();
+        });
+    </script>
+</body>
+
+</html>

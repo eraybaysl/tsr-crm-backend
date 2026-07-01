@@ -1,0 +1,8 @@
+node_modules/
+venv/
+__pycache__/
+frontend/
+.env
+credentials.json
+temp_downloads/
+*.zip
