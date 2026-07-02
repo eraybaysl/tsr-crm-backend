@@ -43,9 +43,23 @@ def upsert_apartments(db_folder_id: str, apartments_data: list):
     if not apartments_data:
         return []
 
+    # Sadece geçerli olanları (tamamen Belirtilmemiş olmayanları) filtrele
+    valid_apartments = []
+    for apt in apartments_data:
+        fiyat = str(apt.get('fiyat') or "")
+        oda = str(apt.get('oda_sayisi') or "")
+        m2 = str(apt.get('metrekare') or "")
+        # Eğer üç temel özellik de boş veya Belirtilmemiş ise, bu bir dış resim klasörüdür, yoksay
+        if "Belirtilmemi" in fiyat and "Belirtilmemi" in oda and "Belirtilmemi" in m2:
+            continue
+        valid_apartments.append(apt)
+
+    if not valid_apartments:
+        return []
+
     # Her bir ilana ana klasörün veritabanındaki ID'sini ekle
     payload = []
-    for apt in apartments_data:
+    for apt in valid_apartments:
         apt_copy = apt.copy()
         apt_copy["folder_id"] = db_folder_id
         payload.append(apt_copy)
